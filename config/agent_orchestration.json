@@ -1,0 +1,106 @@
+{
+  "version": "2026.08-R3",
+  "description": "报警调查三业务 Agent + 确定性总控编排配置",
+  "orchestrator": {
+    "id": "orchestrator",
+    "name": "总控 Agent",
+    "enabled": true,
+    "engine": "deterministic_orchestrator_with_gates",
+    "model": "inherit",
+    "base_url": "https://api.deepseek.com",
+    "api_key_env": "LLM_API_KEY",
+    "temperature": 0.0,
+    "prompt_file": "backend/app/services/prompts/orchestrator_agent.txt",
+    "responsibility": "使用确定性状态机安排三个业务 Agent；锁定顺序、引用门禁、安全门禁、超时和报告合并，不调用大模型推测事实",
+    "execution_order": [
+      "alarm_overview",
+      "candidate_cause",
+      "verification_disposition"
+    ],
+    "gates": {
+      "min_knowledge_refs_per_cause": 1,
+      "min_candidate_causes": 2,
+      "max_candidate_causes": 3,
+      "min_verification_steps": 2,
+      "max_verification_steps": 3,
+      "require_opposing_evidence": true,
+      "require_verification_gap": true,
+      "prohibited_action_patterns": [
+        "短接保护后运行",
+        "调高保护阈值继续运行",
+        "反复复位强启",
+        "带压拆卸",
+        "带电拆卸"
+      ]
+    },
+    "fallback": {
+      "on_agent_error": "规则与知识模式",
+      "on_missing_equipment_model": "转人工",
+      "on_missing_applicable_knowledge": "拒绝生成维修结论",
+      "on_gate_rejection": "规则与知识模式"
+    }
+  },
+  "agents": [
+    {
+      "id": "alarm_overview",
+      "name": "报警概览 Agent",
+      "page_step": 1,
+      "enabled": true,
+      "engine": "llm_with_fact_gate",
+      "model": "inherit",
+      "base_url": "https://api.deepseek.com",
+      "api_key_env": "LLM_API_KEY",
+      "temperature": 0.0,
+      "prompt_file": "backend/app/services/prompts/alarm_overview_agent.txt",
+      "responsibility": "汇总设备身份、报警、参数趋势、保养维修记录、适用知识和数据缺口",
+      "inputs": ["设备档案", "报警事件", "时序参数", "维修保养记录", "知识检索结果"],
+      "outputs": ["已确认事实", "知识引用注册表", "数据质量", "证据缺口"],
+      "forbidden": ["推测根因", "生成维修动作", "修改原始数据"]
+    },
+    {
+      "id": "candidate_cause",
+      "name": "候选原因 Agent",
+      "page_step": 2,
+      "enabled": true,
+      "engine": "llm_with_citation_gate",
+      "model": "inherit",
+      "base_url": "https://api.deepseek.com",
+      "api_key_env": "LLM_API_KEY",
+      "temperature": 0.1,
+      "prompt_file": "backend/app/services/prompts/candidate_cause_agent.txt",
+      "responsibility": "根据报警概览和设备知识库生成带引用、反对证据与验证缺口的待验证候选原因",
+      "inputs": ["报警概览 Agent 输出", "编号知识片段"],
+      "outputs": ["2至3项候选原因", "知识编号", "反对证据", "关键验证缺口"],
+      "forbidden": ["确认最终根因", "编造参数", "生成维修步骤", "把模拟案例当真实历史"]
+    },
+    {
+      "id": "verification_disposition",
+      "name": "验证与处置 Agent",
+      "page_step": 3,
+      "enabled": true,
+      "engine": "llm_with_safety_gate",
+      "model": "inherit",
+      "base_url": "https://api.deepseek.com",
+      "api_key_env": "LLM_API_KEY",
+      "temperature": 0.1,
+      "prompt_file": "backend/app/services/prompts/verification_disposition_agent.txt",
+      "responsibility": "针对通过门禁的候选原因生成验证顺序、临时措施、安全条件和放行标准",
+      "inputs": ["报警概览 Agent 输出", "门禁通过的候选原因", "安全知识"],
+      "outputs": ["验证步骤", "临时处置", "安全警告", "停止条件"],
+      "forbidden": ["绕过保护", "盲目调参", "带电带压拆检", "确认最终根因"]
+    }
+  ],
+  "human_confirmation": {
+    "name": "人工确认",
+    "page_step": 4,
+    "is_agent": false,
+    "responsibility": "由工程师确认现场证据并决定是否生成维修工单",
+    "required": true
+  },
+  "config_visibility": {
+    "api": "/api/v1/agents/config",
+    "ui_tab": "Agent 配置",
+    "editable_in_ui": true,
+    "config_file": "config/agent_orchestration.json"
+  }
+}

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaintPilot 设备异常诊断与处置</title>
+  <meta name="api-base" content="http://127.0.0.1:8000" />
+  <link rel="stylesheet" href="/style.css?v=20260829-01" />
+  <script src="/config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">🚨</span>
+      <div><h1>MaintPilot 设备异常诊断与处置</h1>
+      <p>设备报警 → 调查诊断 → 工单处置 → 历史存档</p></div>
+    </div>
+    <div class="top-actions">
+      <span id="aiBadge" class="badge">加载中…</span>
+      <label class="account-switcher">当前账号
+        <select id="currentAccount"><option>加载中…</option></select>
+      </label>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <!-- 当前设备状态（动态） -->
+      <section class="card" id="deviceStatusCard">
+        <h2>当前设备状态</h2>
+        <div id="deviceStatusBody"><p class="hint">加载中…</p></div>
+      </section>
+
+      <!-- 知识库故障模拟 -->
+      <section class="card" id="simulatorCard">
+        <h2>➕ 模拟知识库故障</h2>
+        <label>设备</label><select id="simEquipment"></select>
+        <label>报警 / 异常类型</label><select id="simAlarmType"></select>
+        <label>故障场景</label><select id="simScenario"></select>
+        <p class="simulation-scene-note" id="simScenarioNote"></p>
+        <button class="btn btn-primary" id="btnSimulate">触发模拟故障</button>
+        <p class="hint" id="simResult"></p>
+      </section>
+    </aside>
+
+    <main class="content">
+      <nav class="tabs">
+        <button class="tab active" data-tab="alarms">🚨 当前报警</button>
+        <button class="tab" data-tab="report">📋 诊断报告</button>
+        <button class="tab" data-tab="orders">🛠️ 维修工单</button>
+        <button class="tab" data-tab="archives">📦 历史存档</button>
+      </nav>
+
+      <section id="panel-alarms" class="panel active">
+        <div class="split">
+          <div class="card list-pane">
+            <div class="filter-bar">
+              <input id="alarmSearch" placeholder="搜索设备编号/报警码" />
+              <select id="alarmStatusFilter"><option value="">全部待处理</option></select>
+              <select id="alarmSeverityFilter"><option value="">全部严重程度</option><option>高</option><option>中</option><option>低</option></select>
+            </div>
+            <div id="alarmList" class="alarm-list">加载中…</div>
+          </div>
+          <div class="card detail-pane">
+            <h2>报警详情</h2>
+            <div id="alarmDetail"><p class="empty">请选择左侧一条报警</p></div>
+            <div id="investigateArea"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-report" class="panel">
+        <div id="reportArea" class="card"><p class="empty">暂无诊断报告</p></div>
+      </section>
+
+      <section id="panel-orders" class="panel">
+        <div id="orderList"><div class="card"><p class="empty">暂无工单</p></div></div>
+      </section>
+
+      <section id="panel-archives" class="panel">
+        <div class="card">
+          <div class="filter-bar">
+            <input id="archSearch" placeholder="搜索设备/报警/根因" />
+            <select id="archDeviceType"><option value="">全部设备类型</option></select>
+            <select id="archSeverity"><option value="">全部严重程度</option><option>高</option><option>中</option><option>低</option></select>
+            <select id="archResult"><option value="">全部处理结果</option><option>已恢复正常</option><option>已确认误报</option></select>
+            <button class="btn btn-mini" id="btnBackAlarms">← 返回当前报警</button>
+          </div>
+          <div id="archiveList"></div>
+        </div>
+      </section>
+
+      <section id="panel-agents" class="panel" hidden aria-hidden="true">
+        <div id="agentConfigPanel"><div class="card"><p class="empty">正在加载 Agent 配置…</p></div></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 确认误报弹窗 -->
+  <div class="modal-mask" id="falsePositiveModal" hidden>
+    <div class="modal">
+      <h3>确认报警为误报</h3>
+      <p class="hint">确认后报警将关闭并进入历史存档，操作账号和原因会被记录。</p>
+      <label>误报原因 *</label>
+      <select id="falsePositiveReason">
+        <option value="维护或调试测试触发">维护或调试测试触发</option>
+        <option value="传感器故障或测量漂移">传感器故障或测量漂移</option>
+        <option value="报警阈值配置不合理">报警阈值配置不合理</option>
+        <option value="通信或数据采集异常">通信或数据采集异常</option>
+        <option value="重复或抖动报警">重复或抖动报警</option>
+        <option value="其他">其他</option>
+      </select>
+      <div id="falsePositiveExtraWrap" hidden>
+        <label>补充说明 *</label>
+        <textarea id="falsePositiveExtra" rows="2" placeholder="请填写具体误报原因"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="falsePositiveCancel">取消</button>
+        <button class="btn btn-primary" id="falsePositiveConfirm">确认误报</button>
+      </div>
+      <p class="error" id="falsePositiveError"></p>
+    </div>
+  </div>
+
+  <!-- 选择工单负责人 -->
+  <div class="modal-mask" id="assigneeModal" hidden>
+    <div class="modal assignee-modal">
+      <h3 id="assigneeTitle">选择工单负责人</h3>
+      <p class="hint" id="assigneeIntro">只能选择同厂、具备维修执行权限的工程师账号。</p>
+      <label for="assigneeSelect">维修工程师 *</label>
+      <select id="assigneeSelect"></select>
+      <div class="modal-actions">
+        <button class="btn" id="assigneeCancel">取消</button>
+        <button class="btn btn-primary" id="assigneeConfirm">确认负责人</button>
+      </div>
+      <p class="error" id="assigneeError"></p>
+    </div>
+  </div>
+
+  <!-- 审批决策弹窗 -->
+  <div class="modal-mask" id="approvalModal" hidden>
+    <div class="modal">
+      <h3 id="approvalTitle">工单审批</h3>
+      <p class="hint" id="approvalIntro"></p>
+      <label>审批原因/意见</label>
+      <select id="approvalReason"></select>
+      <label>补充说明</label><textarea id="approvalExtra" rows="2" placeholder="可选；选择“其他”时必填"></textarea>
+      <div id="approvalTransferField" hidden>
+        <label>接收专家账号 *</label>
+        <select id="approvalTransferTo"></select>
+      </div>
+      <div id="approvalDeferField" hidden>
+        <label>复查时间 *</label>
+        <select id="approvalDeferPreset">
+          <option value="4h">4 小时后</option>
+          <option value="tomorrow9">明天 09:00</option>
+          <option value="nextworkday9">下一个工作日 09:00</option>
+          <option value="custom">自定义时间</option>
+        </select>
+        <div id="approvalCustomTimeWrap" hidden>
+          <label>自定义复查时间</label><input id="approvalCustomTime" type="datetime-local" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="approvalCancel">取消</button>
+        <button class="btn btn-primary" id="approvalConfirm">确认提交</button>
+      </div>
+      <p class="error" id="approvalError"></p>
+    </div>
+  </div>
+
+  <!-- 工单完成表单弹窗 -->
+  <div class="modal-mask" id="completeModal" hidden>
+    <div class="modal complete-modal">
+      <header class="complete-modal-head">
+        <h3 id="completeModalTitle">工程师处理结果</h3>
+        <p class="hint" id="completeModalIntro">记录当前实际处理结果；只有“已恢复正常”才进入主管验收。</p>
+      </header>
+      <div class="complete-form-grid">
+        <div class="complete-field">
+          <label for="cRootCause" id="cRootCauseLabel">最终根因 *</label>
+          <input id="cRootCause" placeholder="请输入现场确认的最终根因" />
+        </div>
+        <div class="complete-field">
+          <label for="cResult">处理结果 *</label>
+          <select id="cResult">
+            <option value="recovered">已恢复正常</option>
+            <option value="partially_recovered">部分恢复</option>
+            <option value="unresolved">未恢复</option>
+            <option value="transferred">已转交</option>
+          </select>
+        </div>
+        <div class="complete-field complete-field-full complete-result-guide" id="cResultGuide"></div>
+        <div class="complete-field">
+          <label for="cConfirmation" id="cConfirmationLabel">根因确认方式 *</label>
+          <textarea id="cConfirmation" rows="3" placeholder="说明通过何种检测或现象确认"></textarea>
+        </div>
+        <div class="complete-field">
+          <label for="cAction" id="cActionLabel">实际维修措施 *</label>
+          <textarea id="cAction" rows="3" placeholder="记录实际执行的维修措施"></textarea>
+        </div>
+        <div class="complete-field">
+          <span class="complete-section-label">报警恢复状态</span>
+          <input id="cRecovered" type="hidden" value="true" />
+          <div class="complete-derived-status" id="cRecoveredDisplay">已恢复（由处理结果自动确定）</div>
+        </div>
+        <div class="complete-field" id="cObservationField">
+          <label for="cObservation" id="cObservationLabel">稳定观察时间（分钟）*</label>
+          <input id="cObservation" type="number" min="0" placeholder="报警恢复时必填" />
+        </div>
+        <div class="complete-field">
+          <label for="cExecutor">执行人员 * <button type="button" class="link-btn" id="userReloadBtn" hidden>重新加载</button></label>
+          <select id="cExecutor"></select>
+        </div>
+        <div class="complete-field complete-next-owner">
+          <span class="complete-section-label">提交后的下一步</span>
+          <b id="cNextStep">同厂任一设备主管验收</b>
+        </div>
+        <div class="complete-field complete-field-full">
+          <label for="cRemark" id="cRemarkLabel">备注</label>
+          <input id="cRemark" placeholder="可补充观察结果或后续建议" />
+        </div>
+        <div class="complete-field complete-field-full complete-safety-field">
+          <span class="complete-section-label">安全确认 *</span>
+          <div id="cSafety" class="safety-checks"></div>
+        </div>
+      </div>
+      <footer class="complete-modal-footer">
+        <p class="error" id="cError"></p>
+        <div class="modal-actions">
+          <button class="btn" id="cCancel">取消</button>
+          <button class="btn btn-primary" id="cSubmit" disabled>提交主管验收</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 主管验收弹窗 -->
+  <div class="modal-mask" id="verificationModal" hidden>
+    <div class="modal verification-modal">
+      <h3 id="verificationTitle">工单验收</h3>
+      <div id="verificationSummary" class="verification-review"></div>
+      <label for="verificationReason" id="verificationReasonLabel">验收意见 *</label>
+      <select id="verificationReason"></select>
+      <div id="verificationExtraWrap" hidden>
+        <label for="verificationExtra">补充说明 *</label>
+        <textarea id="verificationExtra" rows="3" placeholder="请填写具体原因"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="verificationCancel">取消</button>
+        <button class="btn btn-primary" id="verificationConfirm">确认提交</button>
+      </div>
+      <p class="error" id="verificationError"></p>
+    </div>
+  </div>
+
+  <!-- Agent 模型与 Prompt 编辑窗口 -->
+  <div class="modal-mask" id="agentEditorModal" hidden aria-hidden="true">
+    <div class="modal agent-editor-modal">
+      <header class="agent-editor-head">
+        <div><span>Agent 配置编辑</span><h3 id="agentEditorTitle">编辑 Agent</h3></div>
+        <button class="icon-btn" id="agentEditorClose" aria-label="关闭">×</button>
+      </header>
+      <div class="agent-editor-grid">
+        <label>模型名称 *<input id="agentModelInput" placeholder="例如服务商支持的模型 ID" /></label>
+        <label>Temperature *<input id="agentTemperatureInput" type="number" min="0" max="1" step="0.1" /></label>
+        <label class="agent-editor-full">Base URL *<input id="agentBaseUrlInput" placeholder="https://..." /></label>
+        <label class="agent-editor-full">API Key 环境变量名 *<input id="agentApiKeyEnvInput" placeholder="例如 CANDIDATE_AGENT_API_KEY" /></label>
+        <label class="agent-editor-full">System Prompt *<textarea id="agentPromptInput" rows="18" spellcheck="false"></textarea></label>
+      </div>
+      <p class="agent-editor-note" id="agentEditorNote">页面只保存环境变量名称，不读取或显示真实 API Key。只有设备主管或专业专家可以保存。</p>
+      <p class="error" id="agentEditorError"></p>
+      <div class="modal-actions">
+        <button class="btn" id="agentEditorCancel">取消</button>
+        <button class="btn btn-primary" id="agentEditorSave">保存并应用</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/app.js?v=20260829-05"></script>
+</body>
+</html>
