@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MaintPilot 工厂现场数字孪生</title>
+  <link rel="stylesheet" href="./styles.css?v=14">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">M</span>
+        <div><h1>MaintPilot 工厂现场数字孪生</h1><p>现场结构演示 · 模拟测点 · 维修闭环</p></div>
+      </div>
+      <nav class="top-nav" aria-label="页面导航"><button class="active" data-page="monitor">实时监控</button><button data-page="history">历史工单 <i id="history-count">0</i></button><button data-page="dispositions">报警记录 <i id="disposition-count">0</i></button></nav>
+      <div class="header-stats">
+        <div><span>系统状态</span><strong id="system-state">异常运行</strong></div>
+        <div><span>循环流量</span><strong id="header-flow">286 m³/h</strong></div>
+        <div><span>管网压力</span><strong id="header-pressure">0.46 MPa</strong></div>
+        <div><span>采集状态</span><strong id="header-latency">68 ms</strong></div>
+      </div>
+      <label class="scenario"><span>演示场景</span><select id="scenario-select"><option value="bearing">水泵轴承温升</option><option value="low-flow">循环流量不足</option><option value="air-low">仪表气压力低</option><option value="normal">系统正常运行</option></select></label>
+    </header>
+
+    <main class="workspace" id="monitor-page">
+      <aside class="left-panel panel">
+        <div class="panel-title"><span>工厂现场</span><h2>循环冷却水运维单元</h2></div>
+        <div class="loop-list" id="loop-list">
+          <button class="loop-row active" data-focus="all"><i class="loop-color all"></i><span><strong>完整系统</strong><small>查看全部设备与连接</small></span><em id="full-system-state">带报警运行</em></button>
+          <button class="loop-row" data-focus="power"><i class="loop-color power"></i><span><strong>动力传动链</strong><small>变频器 → 电机 → 水泵</small></span><em>380 V</em></button>
+          <button class="loop-row" data-focus="water"><i class="loop-color water"></i><span><strong>循环水工艺回路</strong><small>水箱 → 水泵 → 换热器 → 水箱</small></span><em id="water-loop-state">报警</em></button>
+          <button class="loop-row" data-focus="air"><i class="loop-color air"></i><span><strong>仪表气回路</strong><small>空压机 → 储气罐 → 调节阀</small></span><em>0.72 MPa</em></button>
+          <button class="loop-row" data-focus="control"><i class="loop-color control"></i><span><strong>PLC 控制与数据</strong><small>传感器 → PLC → 执行设备</small></span><em>在线</em></button>
+        </div>
+
+        <section class="closed-loop-card">
+          <h3>闭环运行逻辑</h3>
+          <ol>
+            <li><span>1</span>传感器采集温度、压力、流量、电流</li>
+            <li><span>2</span>PLC 根据设定值调节变频器与气动阀</li>
+            <li><span>3</span>设备动作后重新采集数据形成反馈</li>
+            <li><span>4</span>异常进入 AI 调查、工单与复测流程</li>
+          </ol>
+        </section>
+
+        <div class="data-note"><strong>当前为模拟系统</strong><span>未连接真实 PLC，所有数值和流动效果均由本地模拟器生成。</span></div>
+      </aside>
+
+      <section class="scene-panel panel">
+        <div class="scene-head">
+          <div><span>工业现场 · 模拟数据</span><h2 id="scene-title">完整车间与全部回路</h2></div>
+          <div class="scene-actions"><select id="inspect-device" aria-label="选择设备查看内部"><option value="">查看设备内部…</option><option value="EQ-001">变频控制柜</option><option value="PLC-01">PLC 控制柜</option><option value="EQ-002">循环水泵</option><option value="EQ-003">电机</option><option value="EQ-004">空压机</option><option value="TK-01">水箱</option><option value="HX-01">换热器</option><option value="XV-201">气动阀门</option></select><button id="open-equipment">展开内部</button><button id="focus-alarm">定位异常</button><button id="reset-view">恢复全景</button></div>
+        </div>
+        <section class="alarm-board" aria-label="活动报警">
+          <div class="alarm-board-head"><strong>报警与待核查 <b id="active-alarm-count">0</b></strong><div><select id="fault-inject-select" aria-label="选择追加报警"></select><button id="inject-fault">追加报警</button></div></div>
+          <div id="active-alarm-list" class="active-alarm-list"></div><details class="simulation-controls"><summary>演示控制</summary><label>身份（非真实登录）<select id="demo-role"><option value="engineer">工程师</option><option value="supervisor">主管</option></select></label><label>采集状态<select id="data-quality"><option value="online">在线</option><option value="offline">离线</option><option value="stale">数据过期</option></select></label><label>模拟信号 · <span id="signal-target"></span><select id="signal-state"><option value="fault">故障持续</option><option value="recovered">恢复本项信号</option></select></label><small>维修提交不会自动恢复信号。演示中需单独切换信号，随后复测。</small></details>
+        </section>
+        <div class="stage" id="stage">
+          <div class="stage-tip">拖动环绕现场 · 滚轮缩放 · 点击设备查看数据</div>
+          <div class="loading" id="loading">正在装配完整工厂现场…</div>
+          <div class="labels" id="labels"></div>
+        </div>
+        <footer class="scene-foot">
+          <span><i class="legend water"></i>循环水</span><span><i class="legend return"></i>回水</span><span><i class="legend power"></i>动力电缆</span><span><i class="legend air"></i>仪表气</span><button id="toggle-flow" aria-pressed="false">显示流向</button>
+        </footer>
+      </section>
+
+      <aside class="right-panel panel">
+        <div class="detail-head"><span>当前选中</span><div><h2 id="detail-name">EQ-002 循环水泵</h2><em class="status alarm" id="detail-status">报警</em></div><p id="detail-role">由 EQ-003 电机驱动，将储水箱中的冷却水送入换热器。</p></div>
+        <div class="detail-scroll">
+          <section class="task-summary" id="task-summary"></section>
+          <section class="alarm-card" id="alarm-card"><div><i></i><strong id="alarm-title">前端轴承温度高</strong><span id="alarm-level">高优先级</span></div><p id="alarm-description">轴承温度和振动同步升高，PLC 已上送报警。</p></section>
+          <section class="context-card" id="context-card" hidden><div><strong id="context-title">当前设备正常</strong><p id="context-description">当前回路报警来自其他设备。</p></div><button id="go-to-alarm">查看报警设备</button></section>
+
+          <section class="metrics"><div class="section-label"><h3>实时数据</h3><span id="updated-time">刚刚更新</span></div><div class="metric-grid" id="metric-grid"></div></section>
+          <section class="trend-card">
+            <div class="section-label"><h3>模拟趋势（非历史采集）</h3><span id="trend-caption">轴承温度 / 振动</span></div>
+            <div class="trend-legend"><span><i></i><b id="trend-label-a">轴承温度</b></span><span><i></i><b id="trend-label-b">振动 RMS</b></span><em>实时模拟</em></div>
+            <svg id="trend-chart" viewBox="0 0 320 92" preserveAspectRatio="none" role="img" aria-label="设备实时趋势图">
+              <g class="trend-grid"><line x1="0" y1="20" x2="320" y2="20"></line><line x1="0" y1="46" x2="320" y2="46"></line><line x1="0" y1="72" x2="320" y2="72"></line></g>
+              <path id="trend-area-a" class="trend-area" d=""></path>
+              <path id="trend-line-a" class="trend-line line-a" d=""></path>
+              <path id="trend-line-b" class="trend-line line-b" d=""></path>
+              <circle id="trend-dot-a" class="trend-dot dot-a" r="3"></circle>
+              <circle id="trend-dot-b" class="trend-dot dot-b" r="3"></circle>
+            </svg>
+          </section>
+
+          <section class="connection-card"><h3>系统连接关系</h3><div id="connection-path"></div></section>
+          <details id="inline-parts" class="inline-parts" hidden><summary>设备结构与零件</summary><div id="inline-part-list"></div><strong id="inline-part-title">选择零件查看说明</strong><p id="inline-part-desc">点击模型内部或上方零件名称。报警与 AI 调查仍属于当前设备。</p><small>典型结构演示，不作为实际接线或检修依据。</small><p id="part-context"></p></details>
+          <section class="agent-card"><div class="section-label"><h3>辅助调查</h3><span>本地演示规则</span></div><div class="agent-result" id="agent-result" aria-live="polite"><p>点击下方按钮，AI 将沿设备连接关系分析异常传播范围。</p></div></section>
+        </div>
+        <div class="detail-actions single"><button class="primary" id="create-order" disabled>AI 调查（模拟）</button><div id="disposition-actions" hidden><button class="primary" id="follow-up-alarm" hidden>测点校验</button><div class="disposition-buttons"><button class="secondary" id="false-alarm">确认为误报</button><button class="secondary" id="observe-alarm">继续观察</button><button class="secondary" id="view-disposition" hidden>查看处置记录</button></div><p id="disposition-hint"></p></div></div>
+      </aside>
+    </main>
+
+    <main class="history-page" id="history-page" hidden>
+      <header class="history-head">
+        <div><span>维修管理</span><h2>历史工单记录</h2><p>查询已生成的工单，并追溯 模拟调查、工程师维修、测点复测和主管验收记录。</p></div>
+        <div class="history-summary"><section><span>工单总数</span><strong id="history-total">0</strong></section><section><span>已完成</span><strong id="history-completed">0</strong></section><section><span>处理中</span><strong id="history-active">0</strong></section></div>
+      </header>
+      <section class="history-content panel">
+        <div class="history-toolbar">
+          <label class="history-search"><span>⌕</span><input id="history-search" placeholder="搜索工单编号、设备或故障"></label>
+          <select id="history-status-filter"><option value="all">全部状态</option><option value="completed">已完成</option><option value="active">处理中</option><option value="pending">待接单</option></select>
+          <select id="history-device-filter"><option value="all">全部设备</option><option value="EQ-002">循环水泵</option><option value="EQ-003">三相异步电机</option><option value="EQ-004">螺杆空压机</option><option value="XV-201">气动调节阀</option><option value="EQ-001">变频控制柜</option><option value="PLC-01">PLC 控制柜</option><option value="TK-01">储水箱</option><option value="HX-01">换热器</option></select>
+        </div>
+        <div class="history-table-wrap">
+          <table class="history-table"><thead><tr><th>工单编号</th><th>设备 / 故障</th><th>工程师</th><th>创建时间</th><th>完成时间</th><th>状态</th><th></th></tr></thead><tbody id="history-table-body"></tbody></table>
+          <div class="history-empty" id="history-empty" hidden><strong>没有找到符合条件的工单</strong><span>调整搜索词或筛选条件后重试。</span></div>
+        </div>
+      </section>
+    </main>
+    <main class="history-page" id="disposition-page" hidden>
+      <header class="history-head"><div><span>现场核查</span><h2>报警处置记录</h2><p>误报和观察单独留档，不占用维修工单。原始信号、核查说明及操作记录保留。</p></div></header>
+      <section class="history-content panel">
+        <div class="history-toolbar"><label class="history-search"><input id="disposition-search" placeholder="搜索设备、报警或说明"></label><select id="disposition-filter"><option value="all">全部处置</option><option value="pending_review">误报待复核</option><option value="closed">误报结案</option><option value="observing">继续观察</option><option value="rejected">复核驳回</option><option value="open">待核查 / 已转维修</option></select></div>
+        <div class="history-table-wrap"><table class="history-table"><thead><tr><th>设备 / 报警</th><th>处置状态</th><th>原因 / 观察说明</th><th>提交时间</th><th>观察复查时间</th><th>原始信号</th><th></th></tr></thead><tbody id="disposition-table-body"></tbody></table><div class="history-empty" id="disposition-empty">暂无报警处置记录</div></div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" aria-live="polite"></div>
+  <dialog class="order-dialog" id="disposition-dialog" aria-labelledby="disposition-title">
+    <div class="order-dialog-head"><div><span>现场核查</span><h2 id="disposition-title">误报处理</h2></div><button id="close-disposition" aria-label="关闭报警处置">×</button></div>
+    <div class="order-dialog-body disposition-body">
+      <strong id="disposition-device"></strong>
+      <label class="disposition-role-label">当前演示身份<select id="disposition-role"><option value="engineer">工程师</option><option value="supervisor">主管</option></select></label>
+      <p id="disposition-policy"></p>
+      <section id="false-alarm-form" class="repair-form">
+        <label>误报原因<select id="false-alarm-reason"><option value="">请选择现场确认的原因</option><option value="sensor">传感器异常</option><option value="communication">通信数据错误</option><option value="threshold">阈值配置不当</option><option value="duplicate">重复上报</option><option value="other">其他原因</option></select></label>
+        <label id="false-alarm-scope-label" hidden><span id="false-alarm-scope-title">受影响测点</span><select id="false-alarm-scope"></select><small id="false-alarm-scope-hint"></small></label>
+        <label>现场核查依据<textarea id="false-alarm-note" rows="3" minlength="8" maxlength="1000" placeholder="写明核查时间、测点和对照结果；不能只写“现在正常了”。"></textarea></label>
+        <label class="confirmation-check"><input type="checkbox" id="false-alarm-confirm"><span>已核对同一测点、时间和工况，有现场依据确认误报，而非仅因读数恢复正常。</span></label>
+      </section>
+      <section id="observation-form" class="repair-form" hidden><label>多久后复查<select id="observation-duration"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label><label>待确认事项（可选）<textarea id="observation-note" rows="2" maxlength="1000" placeholder="例如：等待同负载工况复现，复核现场测温。"></textarea></label><p>保留报警和原始测点；到期会显示“待复查”，不会自动结案。</p></section>
+      <section id="follow-up-form" class="repair-form" hidden>
+        <div class="follow-up-summary"><p id="follow-up-scope"></p><p id="follow-up-quality"></p></div>
+        <label>核查依据<textarea id="follow-up-note" rows="3" minlength="8" maxlength="1000" placeholder="记录现场对照、采集检查或规则核对的实际结果。"></textarea></label>
+        <label>核查结果<select id="follow-up-result"><option value="">请选择核查结果</option></select></label>
+        <details class="follow-up-simulation"><summary>模拟信号（演示操作，可选）</summary><p>应用后仅改变所选模拟信号。核查结果单独提交。</p><div class="follow-up-signal-controls"><label>本事件模拟信号<select id="follow-up-signal"><option value="">保持当前信号</option><option value="recovered">恢复本项模拟信号</option><option value="fault">模拟故障持续</option></select></label><button id="follow-up-apply-signal" class="dialog-secondary" type="button" disabled>应用模拟信号</button></div><small id="follow-up-signal-feedback" aria-live="polite"></small></details>
+        <details class="follow-up-original"><summary>原始报警快照</summary><pre id="follow-up-original"></pre></details>
+      </section>
+      <section id="disposition-record" hidden></section>
+      <label id="review-comment-label" class="repair-form" hidden>主管复核意见（驳回时必填）<textarea id="review-comment" rows="2" maxlength="1000" placeholder="说明同意依据或需要补充的核查内容"></textarea></label>
+      <p id="disposition-error" role="alert"></p>
+      <small>仅为本地演示。切换身份不是真实登录，结案不解除现场联锁或屏蔽报警规则。</small>
+    </div>
+    <div class="order-dialog-actions"><button id="disposition-cancel" class="dialog-secondary">关闭</button><button id="disposition-submit" class="dialog-primary">提交主管复核</button><button id="disposition-follow-up" class="dialog-primary" hidden>测点校验</button><button id="disposition-reject" class="dialog-secondary" hidden>驳回补充核查</button><button id="disposition-approve" class="dialog-primary" hidden>复核通过并结案</button><button id="disposition-resume" class="dialog-primary" hidden>返回继续核查</button></div>
+  </dialog>
+  <dialog class="order-dialog" id="order-dialog">
+    <div class="order-dialog-head">
+      <div><span id="order-dialog-kicker">新建维修工单</span><h2 id="order-dialog-title">确认工单内容</h2></div>
+      <button id="close-order" aria-label="关闭工单">×</button>
+    </div>
+
+    <div class="order-dialog-body" id="order-preview">
+      <div class="order-source"><i>单</i><div><strong>已根据当前报警预填</strong><span>检查建议来自演示规则，确认后正式生成工单</span></div></div>
+      <label class="order-title-field"><span>工单标题</span><input id="order-title-input" maxlength="48" value=""></label>
+      <dl class="order-fields preview-fields">
+        <div><dt>设备</dt><dd id="preview-device">—</dd></div>
+        <div><dt>异常</dt><dd id="preview-fault">—</dd></div>
+      </dl>
+      <div class="order-selects">
+        <label><span>优先级</span><select id="order-priority-select"><option value="P1 紧急">P1 紧急</option><option value="P2 高" selected>P2 高</option><option value="P3 中">P3 中</option></select></label>
+        <label><span>执行人</span><select id="order-assignee-select"><option>机械维修工程师</option><option>电气维修工程师</option><option>值班工程师</option></select></label>
+        <label><span>处理时限</span><select id="order-due-select"><option>2 小时内</option><option selected>4 小时内</option><option>本班次内</option></select></label>
+      </div>
+      <section><h3>维修步骤</h3><ol id="preview-actions"></ol></section>
+      <p class="order-note">这是面试演示数据。点击“确认生成”后才会创建工单编号。</p>
+    </div>
+
+    <div class="order-dialog-body order-detail-view" id="order-detail" hidden>
+      <div class="order-state"><i></i><div><strong id="order-state-title">待工程师接单</strong><span id="order-state-subtitle">工单已创建，等待执行人接单</span></div><em id="order-number">WO-000000</em></div>
+      <div class="operation-role"><span>当前操作身份</span><strong id="operation-role">维修工程师</strong></div>
+      <dl class="order-fields">
+        <div><dt>设备</dt><dd id="order-device">—</dd></div>
+        <div><dt>异常</dt><dd id="order-fault">—</dd></div>
+        <div><dt>优先级</dt><dd id="order-priority">—</dd></div>
+        <div><dt>执行人</dt><dd id="order-assignee">—</dd></div>
+        <div><dt>处理时限</dt><dd id="order-due">—</dd></div>
+        <div><dt>创建时间</dt><dd id="order-created-at">—</dd></div>
+      </dl>
+      <section><h3>维修步骤</h3><ol id="order-actions"></ol></section>
+      <section class="repair-editor" id="repair-editor" hidden>
+        <h3>工程师维修记录</h3>
+        <div class="repair-form">
+          <label><span>实际故障原因</span><select id="actual-cause"><option value="" selected disabled>请选择现场确认的故障原因</option></select></label>
+          <label><span>处理记录</span><textarea id="repair-record" rows="3" placeholder="请填写现场检查、维修措施和试运行结果"></textarea></label>
+          <label><span>更换部件</span><input id="replacement-parts" value="" placeholder="如未更换，请填写“无”"></label>
+        </div>
+      </section>
+      <section class="repair-summary" id="repair-summary" hidden>
+        <h3>工程师维修结果</h3>
+        <div><span>实际原因</span><strong id="summary-cause">—</strong><span>更换部件</span><strong id="summary-parts">—</strong></div>
+        <p id="summary-record">—</p>
+      </section>
+      <section class="verification-card" id="verification-card" hidden>
+        <div class="verification-head"><div><h3>模拟测点复测</h3><span id="verification-time">连续观察 10 秒</span></div><strong id="verification-result">数据已恢复正常</strong></div>
+        <div class="verification-metrics" id="verification-metrics"></div>
+        <p id="verification-note">关键参数已回到正常阈值，具备提交主管验收的条件。</p>
+      </section>
+      <section class="approval-card" id="approval-card" hidden><h3>主管验收</h3><p id="approval-note">复测数据正常，等待主管核对维修记录并验收。</p></section>
+      <section class="order-progress"><h3>处理进度</h3><div id="order-progress"><span>工单创建</span><span>工程师接单</span><span>维修并复测</span><span>主管验收</span></div></section>
+      <details><summary>操作记录</summary><ol id="order-audit"></ol></details><p class="order-note">仅保存在本浏览器。身份切换不是权限认证，不会发送到真实维修系统。</p>
+    </div>
+
+    <div class="order-dialog-actions" id="order-preview-actions"><button class="dialog-secondary" id="cancel-order">取消</button><button class="dialog-primary" id="confirm-order">确认生成</button></div>
+    <div class="order-dialog-actions" id="order-detail-actions" hidden><button class="dialog-secondary" id="order-secondary-action">关闭</button><button class="dialog-primary" id="order-primary-action">模拟工程师接单</button></div>
+  </dialog>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+  <script src="./equipment-models.js?v=3"></script>
+  <script src="./equipment-internals.js?v=2"></script>
+  <script src="./factory-finish.js?v=2"></script>
+  <script src="./demo-domain.js?v=1"></script>
+  <script src="./alarm-disposition.js?v=1"></script>
+  <script src="./point-quality.js?v=1"></script>
+  <script src="./disposition-ui.js?v=3"></script>
+  <script src="./app.js?v=25"></script>
+</body>
+</html>

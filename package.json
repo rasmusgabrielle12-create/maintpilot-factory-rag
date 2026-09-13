@@ -1,0 +1,13 @@
+{
+  "name": "maintpilot-factory-twin-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive 3D factory with simulated alarms and maintenance workflows",
+  "scripts": {
+    "start": "python3 -m http.server 4176 --bind 127.0.0.1",
+    "check": "node --check app.js && node --check equipment-models.js && node --check equipment-internals.js && node --check factory-finish.js && node --check demo-domain.js && node --check alarm-disposition.js && node --check point-quality.js && node --check disposition-ui.js",
+    "test": "node test-domain.cjs && node test-disposition.cjs && node test-point-quality.cjs && node test-disposition-integration.cjs && node test-disposition-ui.cjs",
+    "test:browser": "node test-browser-quality.cjs && node test-order-dialog-layout.cjs"
+  },
+  "engines": {"node": ">=22"}
+}

@@ -1,43 +1,13 @@
-# Environment and secrets
+.DS_Store
 .env
 .env.*
 !.env.example
-
-# Python
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*.so
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-coverage.xml
-htmlcov/
-
-# Node.js
 node_modules/
-npm-debug.log*
-
-# Runtime state (keep the reviewed Markdown knowledge base)
-/data/*
-!/data/docs/
-/data/docs/*
-!/data/docs/equipment_kb/
-!/data/docs/equipment_kb/**
-
-# Downloaded model weights are reproducible and too large for Git
-/models/
-
-# IDE and operating-system files
-.DS_Store
-.idea/
-.vscode/
-*.swp
-
-# Local framework and build artifacts
-.streamlit/
-dist/
-build/
+artifacts/
+playwright-report/
+test-results/
 *.log
+*.db
+*.sqlite*
+.venv/
+__pycache__/

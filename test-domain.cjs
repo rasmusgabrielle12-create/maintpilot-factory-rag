@@ -1,0 +1,24 @@
+const assert = require('node:assert/strict');
+const D = require('./demo-domain.js');
+let count=0;
+function test(name,fn){fn();count++;console.log('PASS '+name);}
+test('过温不能通过',()=>assert.equal(D.check('bearing',[['轴承温度',86],['振动 RMS',2]]).status,'fail'));
+test('缺少测点不能通过',()=>assert.equal(D.check('bearing',[['轴承温度',60]]).status,'unknown'));
+test('离线不当作正常',()=>assert.equal(D.check('tank-low',[['液位',72]],'offline').status,'unknown'));
+test('过期数据不能通过',()=>assert.equal(D.check('tank-low',[['液位',72]],'stale').status,'unknown'));
+test('阀位偏差按两测点计算',()=>assert.equal(D.check('low-flow',[['指令开度',68],['反馈开度',45]]).status,'fail'));
+test('恢复的阀位可以通过',()=>assert.equal(D.check('low-flow',[['指令开度',70],['反馈开度',69.6]]).status,'pass'));
+test('气源恢复但阀位偏差仍大不能通过',()=>assert.equal(D.check('valve-air',[['仪表气压力',.68],['指令开度',68],['反馈开度',45]]).status,'fail'));
+const samples=Array.from({length:11},(_,i)=>({at:i*1000,status:'pass'}));
+test('完整10秒观察通过',()=>assert.equal(D.result(samples),'pass'));
+test('观察不足不能通过',()=>assert.equal(D.result(samples.slice(0,5)),'unknown'));
+test('观察中发生异常不能通过',()=>assert.equal(D.result(samples.map((s,i)=>i===4?{...s,status:'fail'}:s)),'fail'));
+test('观察中丢数据不能通过',()=>assert.equal(D.result(samples.map((s,i)=>i===4?{...s,status:'unknown'}:s)),'unknown'));
+test('后台休眠导致大采样间隔不能通过',()=>assert.equal(D.result(samples.map((s,i)=>({...s,at:s.at+(i>5?5000:0)}))),'unknown'));
+test('工程师不能验收',()=>assert.equal(D.mayAct('engineer','pending_approval'),false));
+test('主管可验收',()=>assert.equal(D.mayAct('supervisor','pending_approval'),true));
+test('主管不能替工程师提交维修',()=>assert.equal(D.mayAct('supervisor','in_progress'),false));
+test('多报警测点不被后一个较轻值覆盖',()=>assert.equal(D.merge([['温度',60,'C']],[{values:{温度:90}},{values:{温度:70}}])[0][1],90));
+test('合并结果与注入顺序无关',()=>assert.deepEqual(D.merge([['温度',60,'C']],[{values:{温度:70}},{values:{温度:90}}]),D.merge([['温度',60,'C']],[{values:{温度:90}},{values:{温度:70}}])));
+test('全部14项故障具备显式阈值和优先级',()=>{assert.equal(Object.keys(D.limits).length,14);Object.keys(D.limits).forEach(k=>assert.ok(D.risk[k]));});
+console.log(`${count} tests passed`);
